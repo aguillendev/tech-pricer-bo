@@ -35,7 +35,7 @@ export function useProducts() {
 
   const importProducts = async (rawData) => {
     try {
-      const response = await api.post('/admin/import', { data: rawData });
+      const response = await api.post('/admin/import', { data: rawData }, { timeout: 60000 });
       await fetchProducts(); // Refresh products list
       return response.data; // Returns { success, message, products }
     } catch (err) {
