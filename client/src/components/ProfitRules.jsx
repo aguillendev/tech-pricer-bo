@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Percent, Plus, Trash2, Pencil, Save, X, AlertCircle, CheckCircle, Info, ArrowRight, AlertTriangle } from 'lucide-react';
 import { getRules, createRule, updateRule, deleteRule } from '../services/api';
 
@@ -164,6 +164,7 @@ export default function ProfitRules() {
     const [newForm, setNewForm] = useState(EMPTY_RULE);
     const [status, setStatus] = useState({ type: '', message: '' });
     const [ruleToDelete, setRuleToDelete] = useState(null); // regla pendiente de confirmar
+    const hasFetchedRef = useRef(false);
 
     const showStatus = (type, message) => {
         setStatus({ type, message });
@@ -182,7 +183,11 @@ export default function ProfitRules() {
         }
     }, []);
 
-    useEffect(() => { fetchRules(); }, [fetchRules]);
+    useEffect(() => {
+        if (hasFetchedRef.current) return;
+        hasFetchedRef.current = true;
+        fetchRules();
+    }, [fetchRules]);
 
     // ── Crear ─────────────────────────────────────────────────────────────────
     const handleCreate = async (e) => {
