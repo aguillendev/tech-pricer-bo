@@ -21,5 +21,8 @@ export const updateRule = (id, rule) => api.put(`/admin/rules/${id}`, rule).then
 export const deleteRule = (id) => api.delete(`/admin/rules/${id}`);
 
 // ── Products ──────────────────────────────────────────────────────────────────
+export const addProduct = (productData) => api.post('/admin/product', productData).then(r => r.data);
+export const importProducts = (rawData) =>
+  api.post('/admin/import', { data: rawData }, { timeout: 60000 }).then(r => r.data);
 export const deleteProduct = (id) => api.delete(`/admin/products/${id}`);
 export const deleteProducts = (ids) => api.delete('/admin/products', { data: ids });
