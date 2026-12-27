@@ -13,6 +13,7 @@ export function ConfigProvider({ children }) {
   const [error, setError] = useState(null);
   const [dollarError, setDollarError] = useState(null); // error específico de cotización
   const intervalRef = useRef(null);
+  const hasFetchedRef = useRef(false);
 
   /**
    * Obtiene la configuración desde el backend.
@@ -21,8 +22,8 @@ export function ConfigProvider({ children }) {
    * Si la API del dólar no está disponible el backend responde con HTTP 503
    * y este hook lo convierte en dollarError (por si queres manejarlo en UI).
    */
-  const fetchConfig = useCallback(async () => {
-    setLoading(true);
+  const fetchConfig = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     setDollarError(null);
     try {
       const response = await api.get('/public/config');
@@ -48,12 +49,16 @@ export function ConfigProvider({ children }) {
         console.error('[Config] Error al cargar configuración:', err.message);
       }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   // Carga inicial
-  useEffect(() => { fetchConfig(); }, [fetchConfig]);
+  useEffect(() => {
+    if (hasFetchedRef.current) return;
+    hasFetchedRef.current = true;
+    fetchConfig();
+  }, [fetchConfig]);
 
   // Auto-refresh cada 1 hora
   useEffect(() => {
@@ -76,7 +81,7 @@ export function ConfigProvider({ children }) {
   };
 
   // Permite refrescar manualmente (ej: botón "Reintentar" o tras importar)
-  const refreshDollarRate = () => fetchConfig();
+  const refreshDollarRate = (options) => fetchConfig(options);
 
   return (
     <ConfigContext.Provider value={{

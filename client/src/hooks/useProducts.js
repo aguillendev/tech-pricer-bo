@@ -1,16 +1,13 @@
-import { useState, useEffect } from 'react';
-import api from '../services/api';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import api, { addProduct as addProductApi, importProducts as importProductsApi } from '../services/api';
 
 export function useProducts() {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const hasFetchedRef = useRef(false);
 
-  useEffect(() => {
-    fetchProducts();
-  }, []);
-
-  const fetchProducts = async () => {
+  const fetchProducts = useCallback(async () => {
     setLoading(true);
     try {
       const response = await api.get('/public/products');
@@ -20,11 +17,17 @@ export function useProducts() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (hasFetchedRef.current) return;
+    hasFetchedRef.current = true;
+    fetchProducts();
+  }, [fetchProducts]);
 
   const addProduct = async (productData) => {
     try {
-      await api.post('/admin/product', productData);
+      await addProductApi(productData);
       await fetchProducts(); // Refresh list
       return true;
     } catch (err) {
@@ -35,9 +38,9 @@ export function useProducts() {
 
   const importProducts = async (rawData) => {
     try {
-      const response = await api.post('/admin/import', { data: rawData }, { timeout: 60000 });
+      const data = await importProductsApi(rawData);
       await fetchProducts(); // Refresh products list
-      return response.data; // Returns { success, message, products }
+      return data; // Returns { success, message, products }
     } catch (err) {
       console.error(err);
       return { success: false, message: 'Error en la importación', products: [] };
