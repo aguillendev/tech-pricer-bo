@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import ProductTable from '../components/ProductTable';
 import CartSummary from '../components/CartSummary';
 import ExportModal from '../components/ExportModal';
+import AddProductModal from '../components/AddProductModal';
 import { useProducts } from '../hooks/useProducts';
 import { useConfig } from '../hooks/useConfig.jsx';
 import { WifiOff, RefreshCw } from 'lucide-react';
@@ -12,6 +13,8 @@ export default function Home() {
 
   const [cartItems, setCartItems] = useState([]);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [isMutating, setIsMutating] = useState(false);
   const [retrying, setRetrying] = useState(false);
 
   const dollarRate = config.dollarRate; // null si no disponible
@@ -33,7 +36,13 @@ export default function Home() {
     setRetrying(false);
   };
 
-  const isLoading = productsLoading || configLoading;
+  const handleAddModalDone = async () => {
+    await fetchProducts();
+    setIsMutating(false);
+    setShowAddModal(false);
+  };
+
+  const isLoading = productsLoading || configLoading || isMutating;
 
   return (
     <div className="flex flex-col lg:flex-row gap-6 h-full relative">
@@ -66,8 +75,9 @@ export default function Home() {
         )}
 
         {isLoading ? (
-          <div className="flex items-center justify-center h-64">
+          <div className="flex flex-col items-center justify-center h-64 gap-3">
             <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600" />
+            <p className="text-sm text-slate-500">Cargando productos...</p>
           </div>
         ) : (
           <ProductTable
@@ -76,6 +86,7 @@ export default function Home() {
             onAddToCart={handleAddToCart}
             cartItems={cartItems}
             onProductsDeleted={fetchProducts}
+            onOpenAddModal={() => setShowAddModal(true)}
           />
         )}
       </div>
@@ -94,6 +105,14 @@ export default function Home() {
         cartItems={cartItems}
         totalArs={totalArs}
       />
+
+      {showAddModal && (
+        <AddProductModal
+          onClose={() => { if (!isMutating) setShowAddModal(false); }}
+          onLoadingChange={setIsMutating}
+          onDone={handleAddModalDone}
+        />
+      )}
     </div>
   );
 }

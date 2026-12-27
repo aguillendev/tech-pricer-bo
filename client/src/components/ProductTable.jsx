@@ -6,7 +6,6 @@ import {
 import { clsx } from 'clsx';
 import { useAuth } from '../hooks/useAuth';
 import { deleteProducts } from '../services/api';
-import AddProductModal from './AddProductModal';
 
 // ── Modal de confirmación ────────────────────────────────────────────────────
 function ConfirmDeleteModal({ count, onConfirm, onCancel, loading }) {
@@ -70,14 +69,13 @@ function ConfirmDeleteModal({ count, onConfirm, onCancel, loading }) {
 }
 
 // ── Componente principal ─────────────────────────────────────────────────────
-export default function ProductTable({ products: productsProp, dollarRate, onAddToCart, cartItems, onProductsDeleted }) {
+export default function ProductTable({ products: productsProp, dollarRate, onAddToCart, cartItems, onProductsDeleted, onOpenAddModal }) {
   const products = Array.isArray(productsProp) ? productsProp : [];
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Todas');
   const [selectedIds, setSelectedIds] = useState(new Set());
   const [deleting, setDeleting] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
-  const [showAddModal, setShowAddModal] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const { isLoggedIn } = useAuth();
 
@@ -163,14 +161,6 @@ export default function ProductTable({ products: productsProp, dollarRate, onAdd
         />
       )}
 
-      {/* Modal agregar productos */}
-      {showAddModal && (
-        <AddProductModal
-          onClose={() => setShowAddModal(false)}
-          onDone={() => { onProductsDeleted?.(); }}
-        />
-      )}
-
       <div className="w-full bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col h-full">
         {/* ── Barra de búsqueda y filtros ── */}
         <div className="p-4 border-b border-slate-100 bg-slate-50 space-y-3">
@@ -200,7 +190,7 @@ export default function ProductTable({ products: productsProp, dollarRate, onAdd
             {/* Botón + agregar — solo admin */}
             {isLoggedIn && (
               <button
-                onClick={() => setShowAddModal(true)}
+                onClick={() => onOpenAddModal?.()}
                 title="Agregar productos"
                 className={[
                   'group relative flex items-center gap-2 shrink-0',

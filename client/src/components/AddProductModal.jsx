@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
     X, Upload, PlusCircle, CheckCircle, AlertCircle,
-    List, PackagePlus, ClipboardList
+    PackagePlus, ClipboardList, Loader2
 } from 'lucide-react';
 import { clsx } from 'clsx';
-import { useProducts } from '../hooks/useProducts';
+import { importProducts, addProduct } from '../services/api';
 import { useConfig } from '../hooks/useConfig.jsx';
 
 const TABS = [
@@ -17,59 +17,90 @@ const Spinner = () => (
     <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin inline-block" />
 );
 
-export default function AddProductModal({ onClose, onDone }) {
-    const { importProducts, addProduct } = useProducts();
+export default function AddProductModal({ onClose, onDone, onLoadingChange }) {
     const { refreshDollarRate } = useConfig();
 
     const [activeTab, setActiveTab] = useState('bulk');
     const [status, setStatus] = useState({ type: '', message: '' });
     const [loading, setLoading] = useState(false);
+    const [loadingStep, setLoadingStep] = useState('');
+    const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
     // ── Bulk state ────────────────────────────────────────────────────────────
     const [importText, setImportText] = useState('');
-    const [importedProducts, setImportedProducts] = useState([]);
 
     // ── Single state ──────────────────────────────────────────────────────────
     const [form, setForm] = useState({ name: '', priceUsd: '', category: '' });
+
+    useEffect(() => {
+        if (!loading) return;
+        const interval = setInterval(() => {
+            setElapsedSeconds((prev) => prev + 1);
+        }, 1000);
+        return () => clearInterval(interval);
+    }, [loading]);
 
     const showStatus = (type, message) => {
         setStatus({ type, message });
         setTimeout(() => setStatus({ type: '', message: '' }), 5000);
     };
 
+    const handleClose = () => {
+        if (!loading) onClose();
+    };
+
     // ── Handlers ──────────────────────────────────────────────────────────────
     const handleBulkImport = async () => {
         if (!importText.trim()) return;
         setLoading(true);
-        setImportedProducts([]);
-        await refreshDollarRate();
-        const result = await importProducts(importText);
-        setLoading(false);
-        if (result.success) {
-            showStatus('success', result.message || `${result.products?.length ?? 0} productos importados correctamente.`);
-            setImportText('');
-            setImportedProducts(result.products || []);
-            onDone?.();
-        } else {
-            showStatus('error', result.message || 'Error en la importación.');
+        setElapsedSeconds(0);
+        setLoadingStep('Actualizando cotización del dólar...');
+        onLoadingChange?.(true);
+        setStatus({ type: '', message: '' });
+        try {
+            await refreshDollarRate({ silent: true });
+            setLoadingStep('Normalizando y guardando productos...');
+            const result = await importProducts(importText);
+            if (result?.success) {
+                setLoadingStep('Actualizando listado...');
+                setImportText('');
+                await onDone?.();
+            } else {
+                showStatus('error', result?.message || 'Error en la importación.');
+            }
+        } catch (err) {
+            console.error(err);
+            showStatus('error', err.response?.data?.message || 'Error en la importación.');
+        } finally {
+            setLoading(false);
+            setLoadingStep('');
+            onLoadingChange?.(false);
         }
     };
 
     const handleSingleAdd = async (e) => {
         e.preventDefault();
         setLoading(true);
-        const ok = await addProduct({
-            name: form.name,
-            priceUsd: Number(form.priceUsd),
-            category: form.category,
-        });
-        setLoading(false);
-        if (ok) {
-            showStatus('success', `"${form.name}" agregado correctamente.`);
+        setElapsedSeconds(0);
+        setLoadingStep('Guardando producto...');
+        onLoadingChange?.(true);
+        setStatus({ type: '', message: '' });
+        try {
+            await addProduct({
+                name: form.name,
+                priceUsd: Number(form.priceUsd),
+                category: form.category,
+            });
+            setLoadingStep('Actualizando listado...');
             setForm({ name: '', priceUsd: '', category: '' });
-            onDone?.();
-        } else {
-            showStatus('error', 'Error al agregar el producto.');
+            await onDone?.();
+        } catch (err) {
+            console.error(err);
+            showStatus('error', err.response?.data?.message || 'Error al agregar el producto.');
+        } finally {
+            setLoading(false);
+            setLoadingStep('');
+            onLoadingChange?.(false);
         }
     };
 
@@ -78,11 +109,27 @@ export default function AddProductModal({ onClose, onDone }) {
             {/* Overlay */}
             <div
                 className="fixed inset-0 bg-black/50 backdrop-blur-sm"
-                onClick={onClose}
+                onClick={handleClose}
             />
 
             {/* Modal */}
             <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-xl flex flex-col overflow-hidden">
+                {/* Loading overlay */}
+                {loading && (
+                    <div className="absolute inset-0 z-20 bg-white/95 backdrop-blur-sm flex flex-col items-center justify-center p-8 text-center">
+                        <Loader2 className="w-10 h-10 text-blue-600 animate-spin mb-4" />
+                        <p className="text-base font-semibold text-slate-900">
+                            {loadingStep || 'Procesando...'}
+                        </p>
+                        <p className="text-sm text-slate-500 mt-1">
+                            Esto puede demorar unos segundos según el tamaño de la lista.
+                        </p>
+                        <span className="mt-4 inline-flex items-center px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-mono font-semibold border border-blue-100">
+                            Transcurrido: {elapsedSeconds}s
+                        </span>
+                    </div>
+                )}
+
                 {/* Header */}
                 <div className="flex items-center gap-3 px-6 py-4 border-b border-slate-100">
                     <div className="w-8 h-8 rounded-lg bg-blue-100 flex items-center justify-center">
@@ -90,8 +137,9 @@ export default function AddProductModal({ onClose, onDone }) {
                     </div>
                     <h2 className="text-base font-semibold text-slate-900">Agregar Productos</h2>
                     <button
-                        onClick={onClose}
-                        className="ml-auto p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition"
+                        onClick={handleClose}
+                        disabled={loading}
+                        className="ml-auto p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition disabled:opacity-50"
                     >
                         <X className="w-4 h-4" />
                     </button>
@@ -102,9 +150,10 @@ export default function AddProductModal({ onClose, onDone }) {
                     {TABS.map(({ id, label, icon: Icon }) => (
                         <button
                             key={id}
-                            onClick={() => { setActiveTab(id); setStatus({ type: '', message: '' }); setImportedProducts([]); }}
+                            disabled={loading}
+                            onClick={() => { if (!loading) { setActiveTab(id); setStatus({ type: '', message: '' }); } }}
                             className={clsx(
-                                'flex items-center gap-2 px-3 py-3 text-sm font-medium border-b-2 -mb-px transition-colors',
+                                'flex items-center gap-2 px-3 py-3 text-sm font-medium border-b-2 -mb-px transition-colors disabled:opacity-50',
                                 activeTab === id
                                     ? 'border-blue-600 text-blue-600'
                                     : 'border-transparent text-slate-500 hover:text-slate-700'
@@ -144,7 +193,8 @@ export default function AddProductModal({ onClose, onDone }) {
                             </p>
 
                             <textarea
-                                className="w-full h-44 p-4 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none font-mono text-sm resize-none transition bg-slate-50"
+                                disabled={loading}
+                                className="w-full h-44 p-4 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none font-mono text-sm resize-none transition bg-slate-50 disabled:opacity-60"
                                 placeholder={`► CELULARES\n▪️ iPhone 15 - $ 850\n▪️ Samsung S24 - $ 700\n\n► LAPTOPS\n▪️ MacBook Air M2 - $ 1200`}
                                 value={importText}
                                 onChange={(e) => setImportText(e.target.value)}
@@ -159,38 +209,6 @@ export default function AddProductModal({ onClose, onDone }) {
                                     {loading ? <><Spinner /> Procesando...</> : <><Upload className="w-4 h-4" /> Procesar y Guardar</>}
                                 </button>
                             </div>
-
-                            {/* Preview de resultados */}
-                            {importedProducts.length > 0 && (
-                                <div className="border-t border-slate-100 pt-4">
-                                    <h4 className="text-sm font-semibold text-slate-700 flex items-center gap-2 mb-3">
-                                        <List className="w-4 h-4 text-green-500" />
-                                        {importedProducts.length} producto{importedProducts.length !== 1 ? 's' : ''} importado{importedProducts.length !== 1 ? 's' : ''}
-                                    </h4>
-                                    <div className="overflow-x-auto rounded-xl border border-slate-100 max-h-48 overflow-y-auto">
-                                        <table className="w-full text-sm">
-                                            <thead className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wide sticky top-0">
-                                                <tr>
-                                                    <th className="px-3 py-2 text-left font-semibold">Nombre</th>
-                                                    <th className="px-3 py-2 text-right font-semibold">USD</th>
-                                                    <th className="px-3 py-2 text-right font-semibold text-green-600">Precio Final</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody className="divide-y divide-slate-50">
-                                                {importedProducts.map((p) => (
-                                                    <tr key={p.id} className="hover:bg-slate-50 transition">
-                                                        <td className="px-3 py-2 font-medium text-slate-800 truncate max-w-[180px]">{p.name}</td>
-                                                        <td className="px-3 py-2 text-right font-mono text-slate-500">${p.priceUsd?.toFixed(0)}</td>
-                                                        <td className="px-3 py-2 text-right font-mono font-semibold text-green-700">
-                                                            ${(p.finalPriceArs ?? 0).toLocaleString('es-AR', { minimumFractionDigits: 0 })}
-                                                        </td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                </div>
-                            )}
                         </div>
                     )}
 
@@ -204,8 +222,9 @@ export default function AddProductModal({ onClose, onDone }) {
                                 <input
                                     type="text"
                                     required
+                                    disabled={loading}
                                     placeholder="ej: iPhone 16 128GB"
-                                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition bg-slate-50"
+                                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition bg-slate-50 disabled:opacity-60"
                                     value={form.name}
                                     onChange={(e) => setForm({ ...form, name: e.target.value })}
                                 />
@@ -217,8 +236,9 @@ export default function AddProductModal({ onClose, onDone }) {
                                 </label>
                                 <input
                                     type="text"
+                                    disabled={loading}
                                     placeholder="ej: Celulares"
-                                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition bg-slate-50"
+                                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition bg-slate-50 disabled:opacity-60"
                                     value={form.category}
                                     onChange={(e) => setForm({ ...form, category: e.target.value })}
                                 />
@@ -235,8 +255,9 @@ export default function AddProductModal({ onClose, onDone }) {
                                         step="0.01"
                                         min="0"
                                         required
+                                        disabled={loading}
                                         placeholder="0.00"
-                                        className="w-full pl-8 pr-4 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition font-mono bg-slate-50"
+                                        className="w-full pl-8 pr-4 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition font-mono bg-slate-50 disabled:opacity-60"
                                         value={form.priceUsd}
                                         onChange={(e) => setForm({ ...form, priceUsd: e.target.value })}
                                     />
